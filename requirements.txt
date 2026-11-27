@@ -1,0 +1,5 @@
+# 奇点 V0.10 规则与基础工具使用 Python 3.12 标准库。
+# Qwen3 默认本地回环后端见 requirements-local-server.txt。
+# Qwen2.5 GGUF 回退见 requirements-local-gguf.txt。
+# LoRA 权重优化见 requirements-local-training.txt。
+# 多模态专业模型与 MP3/MP4 编码见 requirements-local-multimodal.txt。

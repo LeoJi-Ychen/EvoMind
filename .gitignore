@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.coverage
+
+# Local environments and IDE
+.venv/
+.idea/
+
+# Runtime data
+logs/*
+!logs/.gitkeep
+data/*.db
+data/*.db-*
+data/*.sqlite*
+data/*.tmp
+data/thought_modules.json
+data/brain_policy.json
+data/evolution/
+data/autonomous_training.json
+data/training_promotions.json
+data/config_backup_*.json
+workspace/*
+!workspace/example.txt
+!workspace/seed_training.jsonl
+!workspace/semantic_training.jsonl
+checkpoints/*
+!checkpoints/.gitkeep
+!checkpoints/manifest.json
+
+# OS
+Thumbs.db
+Desktop.ini

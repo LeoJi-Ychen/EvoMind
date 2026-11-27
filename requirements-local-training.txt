@@ -1,0 +1,7 @@
+# 可选本地 LoRA 训练依赖。torch 2.6.0 的 CUDA 12.4 wheel 使用 PyTorch 官方 cu124 源。
+numpy==1.26.4
+torch==2.6.0
+transformers==4.49.0
+peft==0.14.0
+safetensors==0.5.2
+huggingface-hub<1.0

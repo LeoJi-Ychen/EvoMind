@@ -1,0 +1,2 @@
+# 本地 llama-server 后端无需额外 Python 包。
+# 可执行文件来自 ggml-org/llama.cpp 官方 Windows CUDA 12.4 预编译包。

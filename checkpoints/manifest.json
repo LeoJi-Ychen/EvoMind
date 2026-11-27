@@ -1,0 +1,142 @@
+{
+  "agent": "奇点",
+  "version": "0.10",
+  "imported_on": "2026-11-27",
+  "inference_model": {
+    "repository": "Qwen/Qwen2.5-7B-Instruct-GGUF",
+    "license": "Apache-2.0",
+    "entrypoint": "qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
+    "files": [
+      {
+        "path": "qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
+        "size": 3993201344,
+        "sha256": "dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db"
+      },
+      {
+        "path": "qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf",
+        "size": 689872288,
+        "sha256": "539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a"
+      }
+    ],
+    "hash_matches_official_metadata": true,
+    "real_local_generation_verified": true,
+    "socket_connections_blocked_during_generation_test": true
+  },
+  "training_model": {
+    "repository": "Qwen/Qwen2.5-0.5B-Instruct",
+    "directory": "Qwen2.5-0.5B-Instruct",
+    "license": "Apache-2.0",
+    "format": "safetensors",
+    "real_lora_training_verified": true,
+    "candidate_reload_and_generation_verified": true,
+    "auto_promote_to_production": false
+  },
+  "creative_writing": {
+    "lyrics_real_generation_verified": true,
+    "article_real_generation_verified": true,
+    "pipeline": "plan_parallel_drafts_critic_revision"
+  },
+  "default_core_model": {
+    "repository": "Qwen/Qwen3-8B-GGUF",
+    "file": "Qwen3-8B-Q4_K_M.gguf",
+    "size": 5027783488,
+    "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+    "hash_matches_official_metadata": true,
+    "backend": "ggml-org/llama.cpp b12803 Windows CUDA 12.4 loopback",
+    "model_type": "local_llama_server",
+    "natural_math_verified": true,
+    "lyrics_creation_verified": true,
+    "auto_research_accuracy_verified": true,
+    "is_default": true,
+    "fallback_model": "Qwen/Qwen2.5-7B-Instruct-GGUF"
+  },
+  "bilingual_media": {
+    "chinese_narration_verified": true,
+    "english_narration_verified": true,
+    "language_specific_instructions_supported": true
+  },
+  "temporal_continuity": {
+    "global_visual_bible": true,
+    "previous_frame_img2img": true,
+    "transition_frames": true,
+    "clip_prompt_limit_avoids_token_truncation": true,
+    "real_two_scene_chinese_and_english_verified": true,
+    "final_continuity_luminance_ssim": 0.8339,
+    "production_mode": "narrated_storyboard_img2img_continuity_not_native_motion_model"
+  },
+  "narrative_engine": {
+    "story_bible_and_scene_cards": true,
+    "character_location_action_constraints": true,
+    "scene_state_tracking": true,
+    "shared_text_and_audio_chapters": true,
+    "chinese_and_english_supported": true,
+    "real_chinese_narrative_verified": true,
+    "real_english_narrative_verified": true,
+    "real_chinese_audio_book_and_chapters_verified": true,
+    "canonical_entity_context_enforced": true
+  },
+  "auto_research": {
+    "enabled": true,
+    "missing_information_triggers_search": true,
+    "official_release_notes_priority": true,
+    "unverified_history_isolation": true,
+    "python_313_features_with_official_source_verified": true,
+    "learning_status": "web_results_are_candidates_until_review"
+  },
+  "verified_learning_samples": {
+    "accepted_candidates_become_training_samples": true,
+    "unreviewed_web_content_is_excluded": true
+  },
+  "multimodal": {
+    "vision_repository": "Qwen/Qwen2-VL-2B-Instruct",
+    "vision_shard_1_sha256": "994ac2b03f97de8bc647d0fe5eba2e4b632b3e28dc03574c29bdfc36cf47e1b9",
+    "vision_shard_2_sha256": "92540d8353c8d226a589a3b179bdb33851c970ee2cc2ac7ba035f79425e7b833",
+    "stable_diffusion_vae_sha256": "4fbcf0ebe55a0984f5a5e00d8c4521d52359af7229bb4d81890039d2aa16dd7c",
+    "chinese_tts_verified": true,
+    "whisper_transcription_verified": true,
+    "mp3_encoding_verified": true,
+    "mp4_h264_aac_encoding_verified": true,
+    "long_text_map_reduce_verified": true,
+    "specialist_model_resource_reload_verified": true,
+    "stable_diffusion_png_generation_verified": true,
+    "image_prompt_optimization_verified": true,
+    "narrated_storyboard_mp4_verified": true,
+    "video_production_mode": "narrated_storyboard_slideshow_not_native_motion_model",
+    "qwen2vl_image_understanding_verified": true,
+    "qwen2vl_video_frame_analysis_verified": true,
+    "long_audio_video_over_sixty_seconds_verified": true,
+    "whisper_medium_hash_verified": true,
+    "whisper_default": "small_kept_because_medium_did_not_improve_comparison"
+  },
+  "model_dominant_pipeline": {
+    "planning_enabled": true,
+    "evaluation_enabled": true,
+    "memory_summary_enabled": true,
+    "compound_natural_language_planning_verified": true,
+    "tool_dependency_execution_verified": true,
+    "model_result_synthesis_verified": true,
+    "model_memory_summary_verified": true,
+    "learning_trace_includes_semantics_plan_evaluation": true
+  },
+  "semantic_preprocessing": {
+    "enabled": true,
+    "natural_math_verified": true,
+    "repeat_with_context_verified": true,
+    "pronoun_memory_verified": true,
+    "candidate_directory": "lora_candidates/run_2fefef7115b9",
+    "sample_count": 8,
+    "independent_holdout_evaluation": true,
+    "baseline_loss": 2.5680432319641113,
+    "candidate_loss": 2.4629111289978027,
+    "candidate_semantic_json_generation_verified": true,
+    "promotion_action": "keep_candidate_isolated_due_to_gguf_incompatibility"
+  },
+  "autonomous_training": {
+    "five_sample_background_training_verified": true,
+    "independent_holdout_evaluation": true,
+    "candidate_directory": "lora_candidates/run_4d6ed7d6810c",
+    "baseline_loss": 2.6858932971954346,
+    "candidate_loss": 2.2468478679656982,
+    "promotion_action": "keep_candidate_isolated_due_to_gguf_incompatibility"
+  }
+}
