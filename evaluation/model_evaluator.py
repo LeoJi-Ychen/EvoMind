@@ -13,7 +13,7 @@ class ModelResultEvaluator:
         self.model = model
         self.seed = seed
 
-    def review(self, user_input: str, result: TaskResult) -> dict[str, Any] | None:
+    def review(self, user_input: str, result: TaskResult, deadline: float | None = None) -> dict[str, Any] | None:
         attempts = [attempt for step in result.steps for attempt in step.attempts]
         if not attempts:
             return None
@@ -35,11 +35,12 @@ class ModelResultEvaluator:
                     "\"confidence\":0.0,\"summary\":\"最终回答\",\"issues\":[]}"
                 ),
                 system_prompt=(
-                    "你是奇点的结果复核器。工具真实返回优先于你的先验知识，不得修改计算结果或补造事实。"
+                    "你是EvoMind的结果复核器。工具真实返回优先于你的先验知识，不得修改计算结果或补造事实。"
                     "对生成的图像、音频和视频只能报告文件已生成、路径和探测信息，不得声称已观看、收听或验证内容符合提示。"
+                    "只有 streams 中实际存在 audio 流时才能说存在音轨；不得根据用户提示臆造背景音乐或旁白。"
                 ),
                 max_tokens=450, temperature=0.05, seed=self.seed,
-                metadata={"task_id": result.task_id, "purpose": "model_result_evaluation"},
+                metadata={"task_id": result.task_id, "purpose": "model_result_evaluation", "deadline": deadline},
             ))
             payload = extract_json_object(response.text)
             verdict = str(payload.get("verdict", "review"))

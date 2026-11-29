@@ -27,7 +27,7 @@ class ResilienceTests(AgentTestCase):
         config = make_config(self.root, max_task_steps=-1, max_retries=999, task_timeout_seconds="bad")
         self.assertEqual(config.values["max_task_steps"], 12)
         self.assertEqual(config.values["max_retries"], 1)
-        self.assertEqual(config.values["task_timeout_seconds"], 30.0)
+        self.assertEqual(config.values["task_timeout_seconds"], 0.0)
         self.assertTrue(config.warnings)
 
     def test_corrupt_memory_database_does_not_crash_agent(self) -> None:

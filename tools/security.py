@@ -14,6 +14,14 @@ class PathPolicy:
         if not isinstance(user_path, (str, Path)) or not str(user_path).strip():
             raise ValueError("文件路径不能为空")
         supplied = Path(user_path)
+        if not supplied.is_absolute() and supplied.parts:
+            for root in self.allowed:
+                if supplied.parts[0].casefold() == root.name.casefold():
+                    rooted = (root.parent / supplied).resolve(strict=False)
+                    if self._is_within(rooted, root):
+                        if must_exist and not rooted.exists():
+                            raise FileNotFoundError(f"文件不存在：{supplied}")
+                        return rooted
         candidate = supplied if supplied.is_absolute() else self.workspace / supplied
         resolved = candidate.resolve(strict=False)
         if not any(self._is_within(resolved, root) for root in self.allowed):

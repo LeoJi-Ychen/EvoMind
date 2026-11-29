@@ -20,6 +20,15 @@ data/thought_modules.json
 data/brain_policy.json
 data/evolution/
 data/autonomous_training.json
+data/tiered_context.db
+data/tiered_context.db-*
+data/tmp/
+data/media/
+data/hf_home/
+data/embeddings/
+data/t5_benchmark_*/
+data/t5_pipeline_gpu/
+data/context_performance.json
 data/training_promotions.json
 data/config_backup_*.json
 workspace/*

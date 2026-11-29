@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from contexts.tiered import TieredContextManager
 from models.generative import BaseGenerativeModel, GenerationRequest
 from models.router import extract_json_object
 from multimodal.language import target_language
@@ -173,7 +174,7 @@ class NarrativePlanner:
                 f"只输出 JSON：{json.dumps(schema, ensure_ascii=False)}"
             ),
             system_prompt=(
-                "你是奇点的叙事总编剧。先设计全局人物、地点、动作和时间线，再细分每场。"
+                "你是EvoMind的叙事总编剧。先设计全局人物、地点、动作和时间线，再细分每场。"
                 "所有场景卡都必须可执行、可检查，不能临时改变身份或空间规则。"
             ),
             max_tokens=1600, temperature=0.25, seed=self.seed,
@@ -205,7 +206,7 @@ class NarrativePlanner:
         import re
         character_names = {str(item.get("name")) for item in plan.characters}
         location_names = {str(item.get("name")) for item in plan.locations}
-        character_match = re.search(r"工程师\s*([\u4e00-\u9fff]{2,4})", instruction)
+        character_match = re.search(r"工程师\s*([\u4e00-\u9fff]{2,4})(?=在)", instruction)
         if character_match and character_match.group(1) not in character_names:
             plan.characters.append({"name": character_match.group(1), "role": "工程师", "identity": "用户明确指定"})
         english_character = re.search(r"\bEngineer\s+([A-Z][A-Za-z]+)", instruction)
@@ -236,17 +237,28 @@ class NarrativePlanner:
 
 
 class NarrativeWriter:
-    def __init__(self, model: BaseGenerativeModel, seed: int = 42, scene_max_tokens: int = 700) -> None:
+    def __init__(
+        self, model: BaseGenerativeModel, seed: int = 42, scene_max_tokens: int = 700,
+        tiered_context: TieredContextManager | None = None,
+    ) -> None:
         self.model = model
         self.seed = seed
         self.scene_max_tokens = scene_max_tokens
+        self.tiered_context = tiered_context
         self.planner = NarrativePlanner(model, seed)
 
-    def write(self, instruction: str, scene_count: int, language: str | None = None) -> NarrativeResult:
+    def write(
+        self, instruction: str, scene_count: int, language: str | None = None,
+        progress: Callable[[str], None] | None = None,
+    ) -> NarrativeResult:
+        if progress:
+            progress("建立剧本圣经与分场卡")
         plan = self.planner.plan(instruction, scene_count, language)
         results: list[SceneResult] = []
         previous_exit = plan.premise
         for index, card in enumerate(plan.scenes):
+            if progress:
+                progress(f"编写并复核分场 {index + 1}/{len(plan.scenes)}：{card.title}")
             next_purpose = plan.scenes[index + 1].purpose if index + 1 < len(plan.scenes) else "完成全文收束"
             text = self._write_scene(plan, card, previous_exit, next_purpose)
             review = self._review_scene(plan, card, text)
@@ -254,8 +266,12 @@ class NarrativeWriter:
                 text = self._revise_scene(plan, card, text, review.get("issues", []))
                 review["revised"] = True
             state = self._next_state(card, text)
+            if self.tiered_context:
+                self.tiered_context.add("narrative_scene", text, str(state["exit_state"]), state)
             results.append(SceneResult(card, text, state, review))
             previous_exit = state.get("exit_state", card.exit_state)
+        if progress:
+            progress("全剧人物、空间、动作与伏笔终审")
         final_review = self._final_review(plan, results)
         full_text = "\n\n".join(f"## {scene.card.title}\n\n{scene.text}" for scene in results)
         full_text = self._with_canonical_context(plan, full_text, final_review)
@@ -283,11 +299,11 @@ class NarrativeWriter:
         response = self.model.generate(GenerationRequest(
             prompt=(
                 f"【剧本圣经】{compact_plan(plan)}\n"
-                f"【上一场结束状态】{previous_exit}\n【当前分场卡】{json.dumps(card.to_dict(), ensure_ascii=False)}\n"
+                f"【上一场结束状态】{previous_exit}\n{self._scene_context(card)}\n"
                 f"【下一场用途/伏笔】{next_purpose}\n"
                 "请只写当前场正文，严格保持人物身份、地点、动作和叙事语言，并自然衔接下一场。"
             ),
-            system_prompt="你是奇点的分场作家。分场卡是硬约束，不能为了文笔改变人物身份、空间规则或动作顺序。",
+            system_prompt="你是EvoMind的分场作家。分场卡是硬约束，不能为了文笔改变人物身份、空间规则或动作顺序。",
             max_tokens=self.scene_max_tokens, temperature=0.45, seed=self.seed + card.scene_id,
             metadata={"purpose": "narrative_scene_write", "scene_id": card.scene_id, "language": plan.language},
         ))
@@ -295,6 +311,11 @@ class NarrativeWriter:
         if not text:
             raise ValueError(f"第 {card.scene_id} 场正文为空")
         return text
+
+    def _scene_context(self, card: SceneCard) -> str:
+        if self.tiered_context:
+            return self.tiered_context.build(card.purpose, json.dumps(card.to_dict(), ensure_ascii=False), "narrative_scene").prompt()
+        return f"【当前分场卡】{json.dumps(card.to_dict(), ensure_ascii=False)}"
 
     def _review_scene(self, plan: NarrativePlan, card: SceneCard, text: str) -> dict[str, Any]:
         try:
@@ -328,7 +349,7 @@ class NarrativeWriter:
                 f"【原稿】{text}\n【需要修正的问题】{json.dumps(issues, ensure_ascii=False)}\n"
                 "请只修正一致性问题，保持其他优点，输出修订后的本场正文。"
             ),
-            system_prompt="你是奇点的叙事修订编辑，不能改变分场卡中已确定的身份、地点和动作。",
+            system_prompt="你是EvoMind的叙事修订编辑，不能改变分场卡中已确定的身份、地点和动作。",
             max_tokens=self.scene_max_tokens, temperature=0.2, seed=self.seed + 200 + card.scene_id,
             metadata={"purpose": "narrative_scene_revise", "scene_id": card.scene_id},
         ))
@@ -352,7 +373,7 @@ class NarrativeWriter:
                     "请做最终人物身份、空间结构、动作顺序和伏笔一致性检查，输出"
                     "{\"consistent\":true,\"issues\":[],\"summary\":\"检查结论\"}"
                 ),
-                system_prompt="你是奇点的全剧连续性审校，不能用“更合理”的新设定替换原剧本圣经。",
+                system_prompt="你是EvoMind的全剧连续性审校，不能用“更合理”的新设定替换原剧本圣经。",
                 max_tokens=350, temperature=0.0, seed=self.seed + 500,
                 metadata={"purpose": "narrative_final_review"},
             ))

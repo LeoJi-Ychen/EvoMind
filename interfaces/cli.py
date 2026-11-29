@@ -7,6 +7,7 @@ from agent.core import LocalAgent
 from agent.types import StepRecord, TaskResult, TaskStatus
 from decision.decision import DecisionMaker
 from interfaces.base import InteractionInterface
+from interfaces.progress import ProgressMonitor
 
 
 class CLI(InteractionInterface):
@@ -21,6 +22,9 @@ class CLI(InteractionInterface):
         network = "显式联网已启用" if self.agent.config.values["network_enabled"] else "完全离线"
         engine = "本地生成模型与多脑" if self.agent.ensemble else "本地规则与并行分析"
         print(f"{self.agent.config.values['agent_name']} 已启动（{engine}，{network}）")
+        device = self.agent.model.status().get("device_info")
+        if device:
+            print(f"本地推理设备：{device}")
         print("输入“帮助”查看指令，/quit 退出，任务运行时按 Ctrl+C 请求停止。")
         for warning in self.agent.config.warnings:
             print(f"配置警告：{warning}")
@@ -44,7 +48,7 @@ class CLI(InteractionInterface):
                     print(f"命令错误：{exc}")
                     continue
             try:
-                result = self.agent.run(line, self._on_step if self.agent.config.values["debug"] else None)
+                result = self._run_task(line)
                 self.print_result(result)
             except KeyboardInterrupt:
                 self.agent.cancel()
@@ -59,11 +63,27 @@ class CLI(InteractionInterface):
     def run_once(self, text: str) -> int:
         for warning in self.agent.config.warnings:
             print(f"配置警告：{warning}")
-        result = self.agent.run(text, self._on_step if self.agent.config.values["debug"] else None)
+        result = self._run_task(text)
         self.print_result(result)
         if result.status == TaskStatus.CANCELLED:
             return 130
         return 0 if result.status == TaskStatus.SUCCESS else 1
+
+    def _run_task(self, text: str) -> TaskResult:
+        monitor = ProgressMonitor(self.agent.config.values["progress_interval_seconds"]) if self.agent.config.values["progress_enabled"] else None
+        if monitor:
+            monitor.start("当前任务", text)
+        try:
+            result = self.agent.run(
+                text, self._on_step if self.agent.config.values["debug"] else None, monitor,
+            )
+        except BaseException:
+            if monitor:
+                monitor.stop("已中断")
+            raise
+        if monitor:
+            monitor.stop(result.status.value)
+        return result
 
     def print_result(self, result: TaskResult) -> None:
         print(f"[{result.status.value}] 任务 {result.task_id}")
@@ -72,6 +92,12 @@ class CLI(InteractionInterface):
             print(f"  并行模块：{', '.join(reasoning['modules'])}；耗时 {reasoning['elapsed_ms']}ms")
             for warning in reasoning["warnings"]:
                 print(f"  模块警告：{warning}")
+            if result.metadata.get("fast_path"):
+                route = result.metadata["fast_path"]
+                print(f"  快速路由：{route['backend']}；{route['reason'][:160]}")
+            if result.metadata.get("watchdog"):
+                watchdog = result.metadata["watchdog"]
+                print(f"  前向监控：{watchdog['heartbeat_count']} 次进展；停滞={watchdog['stalled']}；恢复={watchdog['recovery_count']}")
             if result.metadata.get("semantic_analysis"):
                 semantic = result.metadata["semantic_analysis"]
                 print(f"  语义预处理：{semantic['primary_intent']}；置信度={semantic['confidence']}；应用={semantic['applied']}")
@@ -85,6 +111,10 @@ class CLI(InteractionInterface):
             if result.metadata.get("model_evaluation"):
                 evaluation = result.metadata["model_evaluation"]
                 print(f"  模型复核：{evaluation['verdict']}；置信度={evaluation['confidence']}")
+            if result.metadata.get("iteration"):
+                iteration = result.metadata["iteration"]
+                print(f"  失败诊断：{iteration['report']['category']}；改进={iteration['improved']}")
+                print(f"  迭代等级：{iteration['report']['iteration_level']}；验证：{iteration['report']['validation']}")
             if result.metadata.get("ensemble"):
                 ensemble = result.metadata["ensemble"]
                 scores = ", ".join(f"{item['brain']}={item['score']}" for item in ensemble["candidates"])
@@ -239,6 +269,31 @@ class CLI(InteractionInterface):
             return True
         if command == "/evolution":
             print(self.agent.evolution.list() or "暂无代码演化提案")
+            return True
+        if command == "/artifacts":
+            print(self.agent.artifacts.list(limit=int(parts[1]) if len(parts) > 1 else 20) or "暂无已登记成果")
+            return True
+        if command == "/verify_artifact":
+            if len(parts) < 2:
+                raise ValueError("用法：/verify_artifact 成果ID [版本]")
+            print(self.agent.artifacts.verify(parts[1], int(parts[2]) if len(parts) > 2 else None))
+            return True
+        if command == "/adviser":
+            if len(parts) != 2 or parts[1] != "use_main":
+                raise ValueError("用法：/adviser use_main；显式把当前本地模型注册为顾问，不是新增模型")
+            from network.external import LocalGenerativeAdapter
+            from models.generative import BaseGenerativeModel
+            if not isinstance(self.agent.model, BaseGenerativeModel):
+                raise ValueError("当前模型不支持生成式顾问能力")
+            self.agent.external_gateway.register(
+                LocalGenerativeAdapter(self.agent.model, "local_adviser", ["reasoning", "writing"]), replace=True,
+            )
+            print("已注册当前本地模型为顾问；调用仍需批准，建议仍需独立验证")
+            return True
+        if command == "/external":
+            if len(parts) < 2:
+                raise ValueError("用法：/external 求助目标；需先用 /adviser use_main 或程序接口注册适配器")
+            print(self.agent.request_external_help(line.split(None, 1)[1]))
             return True
         if command == "/status":
             print(self.agent.status())

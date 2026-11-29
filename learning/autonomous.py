@@ -32,7 +32,7 @@ class AutonomousTrainingController:
             "promotion_decisions": [],
         }
         self._load()
-        self._thread = threading.Thread(target=self._worker, name="singularity-autonomous-training", daemon=True)
+        self._thread = threading.Thread(target=self._worker, name="evomind-autonomous-training", daemon=True)
         if self.enabled:
             self._thread.start()
 

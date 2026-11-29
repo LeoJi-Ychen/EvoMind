@@ -91,13 +91,14 @@ class ModelRegistry:
             raise ValueError(f"模型已注册：{key}")
         self._factories[key] = factory
 
-    def create(self, name: str) -> BaseModel:
+    def create(self, name: str, load: bool = True) -> BaseModel:
         key = name.strip().casefold()
         if key not in self._factories:
             raise KeyError(f"未注册的模型：{name}")
         model = self._factories[key]()
         model.initialize()
-        model.load()
+        if load:
+            model.load()
         return model
 
     def names(self) -> list[str]:

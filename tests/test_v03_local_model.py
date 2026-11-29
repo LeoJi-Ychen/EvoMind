@@ -73,7 +73,7 @@ class MultiBrainTests(AgentTestCase):
         return self.agent.model
 
     def test_agent_name_and_local_model_registration(self) -> None:
-        self.assertEqual(self.agent.config.values["agent_name"], "奇点")
+        self.assertEqual(self.agent.config.values["agent_name"], "EvoMind")
         self.assertIn("local_gguf", self.agent.models.names())
         self.assertIn("local_transformers", self.agent.models.names())
         self.assertFalse(self.agent.status()["multi_brain_enabled"])
@@ -132,10 +132,10 @@ class MultiBrainTests(AgentTestCase):
 
     def test_generative_model_still_observes_learning_candidate(self) -> None:
         self.activate_fake_model()
-        result = self.agent.run("本地模型名称是奇点")
+        result = self.agent.run("本地模型名称是 EvoMind")
         self.assertEqual(result.status, TaskStatus.SUCCESS, result.output)
         self.assertIn("learning", result.metadata)
-        self.assertEqual(result.metadata["learning"]["candidate"]["statement"], "本地模型名称是奇点")
+        self.assertEqual(result.metadata["learning"]["candidate"]["statement"], "本地模型名称是 EvoMind")
 
 
 class FakeLlama:

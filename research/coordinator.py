@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -9,6 +10,7 @@ from models.generative import BaseGenerativeModel, GenerationRequest
 from models.router import extract_json_object
 from perception.semantic import SemanticAnalysis
 from reasoning.base import Thought
+from reasoning.retrieval import lexical_similarity
 from tools.base import ToolContext
 from tools.web_tools import WebFetchTool, WebSearchTool
 
@@ -22,13 +24,15 @@ class ResearchResult:
     candidates: list[dict[str, Any]] = field(default_factory=list)
     attempts: list[tuple[str, dict[str, Any], ToolResult]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    rejected_sources: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "needed": self.needed, "query": self.query, "reason": self.reason,
             "sources": self.sources, "candidate_ids": [item.get("id") for item in self.candidates],
             "attempts": [{"tool": name, "arguments": arguments, "result": result.to_dict()} for name, arguments, result in self.attempts],
-            "warnings": self.warnings, "learning_status": "候选知识，未自动晋级为事实",
+            "warnings": self.warnings, "rejected_sources": self.rejected_sources,
+            "learning_status": "候选知识，未自动晋级为事实",
         }
 
 
@@ -56,11 +60,12 @@ class AutoResearchCoordinator:
         self.seed = seed
 
     def research(
-        self, user_input: str, analysis: SemanticAnalysis, thought: Thought, task_id: str
+        self, user_input: str, analysis: SemanticAnalysis | None, thought: Thought, task_id: str,
+        deadline: float | None = None,
     ) -> ResearchResult:
         if not self._eligible(user_input, analysis, thought):
             return ResearchResult(False, reason="已有本地依据或输入不属于资料问题")
-        decision = self._decide(user_input, task_id)
+        decision = self._decide(user_input, task_id, deadline)
         if not decision["needed"] and self._requires_external_sources(user_input):
             decision = {
                 "needed": True, "query": user_input.strip(),
@@ -69,7 +74,7 @@ class AutoResearchCoordinator:
         if not decision["needed"]:
             return ResearchResult(False, reason=decision["reason"])
         result = ResearchResult(True, decision["query"], decision["reason"])
-        context = ToolContext(metadata={"auto_research_allowed": True, "task_id": task_id})
+        context = ToolContext(metadata={"auto_research_allowed": True, "task_id": task_id}, deadline=deadline)
         searched = self.search.run({"query": result.query, "limit": self.max_results}, context)
         result.attempts.append(("web_search", {"query": result.query}, searched))
         if not searched.success:
@@ -91,6 +96,17 @@ class AutoResearchCoordinator:
                 "content": fetched.data.get("content", "")[:3500],
                 "authority": fetched.data.get("authority"), "type": "auto_research",
             }
+            accepted, relevance, reason = self._source_relevance(
+                result.query, source, official=url in self._official_urls(user_input),
+            )
+            if not accepted or not source["content"].strip():
+                result.rejected_sources.append({
+                    "title": source["title"], "url": source["url"],
+                    "relevance": relevance, "reason": reason if not accepted else "正文为空",
+                })
+                result.warnings.append(f"已过滤低相关网页：{source['title'] or source['url']}（{reason}）")
+                continue
+            source["relevance"] = relevance
             result.sources.append(source)
             if self.auto_learn:
                 learned = self.learner.propose(
@@ -102,11 +118,24 @@ class AutoResearchCoordinator:
             result.warnings.append("未获得可用网页证据，将使用本地知识与模型")
         return result
 
-    def _eligible(self, user_input: str, analysis: SemanticAnalysis, thought: Thought) -> bool:
-        if not self.enabled or not analysis.applied or analysis.needs_clarification:
+    def _eligible(self, user_input: str, analysis: SemanticAnalysis | None, thought: Thought) -> bool:
+        if not self.enabled or analysis is None or not analysis.applied or analysis.needs_clarification:
             return False
         if analysis.primary_intent not in {"dialogue", "unknown", "knowledge"}:
             return False
+        if not self._requires_external_sources(user_input):
+            identifiers = self._identifiers(user_input)
+            knowledge = thought.by_module("knowledge_association")
+            if identifiers and knowledge and any(
+                any(identifier in f"{item.get('title', '')} {item.get('content', '')}".casefold() for identifier in identifiers)
+                for item in knowledge.evidence[:3]
+            ):
+                return False
+            if knowledge and any(
+                str(item.get("title", "")).strip() and str(item["title"]).casefold() in user_input.casefold()
+                for item in knowledge.evidence[:3]
+            ):
+                return False
         knowledge = thought.by_module("knowledge_association")
         memory = thought.by_module("memory_association")
         has_knowledge = bool(knowledge and knowledge.evidence and knowledge.evidence[0].get("relevance", 0) >= 0.3)
@@ -115,6 +144,37 @@ class AutoResearchCoordinator:
             for item in memory.evidence
         ))
         return not has_knowledge and not has_memory
+
+    @staticmethod
+    def _identifiers(text: str) -> set[str]:
+        stop_words = {
+            "the", "what", "is", "are", "you", "your", "who", "how", "why", "does", "can",
+            "latest", "current", "release", "documentation", "news", "local", "model", "models",
+            "agent", "capability", "capabilities", "inference", "default", "please", "use", "using",
+            "with", "and", "or", "for", "from", "this", "that", "one", "sentence",
+            "definition", "meaning", "explanation", "overview", "guide", "information", "details",
+            "question", "questions", "tutorial", "introduction",
+        }
+        return {
+            token.casefold() for token in re.findall(r"[A-Za-z][A-Za-z0-9_.+-]{2,}", text)
+            if token.casefold() not in stop_words
+        }
+
+    @classmethod
+    def _source_relevance(cls, query: str, source: dict[str, Any], official: bool = False) -> tuple[bool, float, str]:
+        text = f"{source.get('title', '')} {source.get('content', '')} {source.get('url', '')}".casefold()
+        identifiers = cls._identifiers(query)
+        matched = [identifier for identifier in identifiers if identifier in text]
+        relevance = lexical_similarity(query, f"{source.get('title', '')} {source.get('content', '')}")
+        if identifiers and not matched:
+            return False, round(relevance, 4), "网页不包含问题中的关键实体或版本标识"
+        if matched and relevance < 0.035 and not official:
+            return False, round(relevance, 4), "关键实体匹配但正文相关性不足"
+        if not identifiers and relevance < 0.12:
+            return False, round(relevance, 4), "网页正文与问题相关性不足"
+        if official and identifiers and not matched:
+            return False, round(relevance, 4), "指定官方页面不包含目标实体"
+        return True, round(relevance, 4), "通过主题相关性检查，不代表事实已验证"
 
     @staticmethod
     def _official_urls(user_input: str) -> list[str]:
@@ -133,7 +193,7 @@ class AutoResearchCoordinator:
         )
         return any(marker in lowered for marker in markers)
 
-    def _decide(self, user_input: str, task_id: str) -> dict[str, Any]:
+    def _decide(self, user_input: str, task_id: str, deadline: float | None = None) -> dict[str, Any]:
         try:
             response = self.model.generate(GenerationRequest(
                 prompt=(
@@ -141,9 +201,9 @@ class AutoResearchCoordinator:
                     "创作、闲聊、数学和不需要实时事实的问题不检索。只输出"
                     "{\"need_research\":true,\"query\":\"简洁检索词\",\"reason\":\"原因\",\"confidence\":0.0}"
                 ),
-                system_prompt="你是奇点的研究决策器。只决定是否查询，不执行搜索，不编造资料。",
+                system_prompt="你是EvoMind的研究决策器。只决定是否查询，不执行搜索，不编造资料。",
                 max_tokens=180, temperature=0.0, seed=self.seed,
-                metadata={"task_id": task_id, "purpose": "auto_research_decision"},
+                metadata={"task_id": task_id, "purpose": "auto_research_decision", "deadline": deadline},
             ))
             payload = extract_json_object(response.text)
             needed = bool(payload.get("need_research", False))

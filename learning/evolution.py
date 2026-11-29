@@ -24,7 +24,7 @@ class CodeEvolutionEngine:
                 "为一个只读 ThoughtModule 插件提出 Python 代码。代码只是审查提案，不会被执行。"
                 "不要使用文件、网络、系统命令、动态导入或反射。输出完整代码。"
             ),
-            system_prompt="你是奇点的代码提案器。不能修改当前进程或项目文件，只生成待审查文本。",
+            system_prompt="你是EvoMind的代码提案器。不能修改当前进程或项目文件，只生成待审查文本。",
             max_tokens=1000, temperature=0.2, seed=42,
             metadata={"task_id": task_id, "purpose": "code_proposal_only"},
         ))

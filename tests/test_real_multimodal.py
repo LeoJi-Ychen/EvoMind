@@ -22,7 +22,7 @@ class RealSpeechTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             synthesizer = MeloTTSSynthesizer(TTS).load()
             try:
-                samples, rate = synthesizer.synthesize("你好，我是奇点，正在本地合成语音。")
+                samples, rate = synthesizer.synthesize("你好，我是 EvoMind，正在本地合成语音。")
                 self.assertGreater(samples.size, rate)
                 mp3 = Path(temporary) / "speech.mp3"
                 media = MediaEncoder.write_mp3(samples, rate, mp3)
@@ -140,7 +140,7 @@ class RealVideoProductionTests(unittest.TestCase):
 class RealLongMediaTests(unittest.TestCase):
     def test_audio_and_video_longer_than_sixty_seconds(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            text = "奇点正在验证长音频与长视频生成，所有内容都在本地完成。" * 70
+            text = "EvoMind 正在验证长音频与长视频生成，所有内容都在本地完成。" * 70
             synthesizer = MeloTTSSynthesizer(TTS).load()
             try:
                 samples, rate = synthesizer.synthesize(text)
@@ -190,6 +190,100 @@ class RealContinuityVideoTests(unittest.TestCase):
                         self.assertTrue(matches_language(result["narration"], language))
                         self.assertTrue(any(stream["codec"] == "aac" for stream in result["streams"]))
         finally:
+            model.unload()
+
+
+@unittest.skipUnless(
+    os.environ.get("LOCALAI_RUN_NATIVE_VIDEO_TESTS") == "1"
+    and (ROOT / "checkpoints" / "LTX-Video" / "ltxv-2b-0.9.8-distilled-fp8.safetensors").is_file()
+    and all((ROOT / "checkpoints" / "LTX-Video" / "text_encoder" / f"model-{index:05d}-of-00004.safetensors").is_file() for index in range(1, 5)),
+    "需要显式启用原生视频测试及完整 LTX/T5 权重",
+)
+class RealNativeVideoTests(unittest.TestCase):
+    def test_two_scene_native_mp4_with_previous_frame_conditioning(self) -> None:
+        from multimodal.drama import DramaPlan, DramaProducer, DramaScene
+        from multimodal.native_video import NativeVideoBackend
+        from multimodal.streaming_text import StreamingT5Encoder
+        MediaEncoder.configure_temp_root(ROOT / "data" / "tmp")
+        directory = ROOT / "checkpoints" / "LTX-Video"
+        backend = NativeVideoBackend(
+            directory, encoder=StreamingT5Encoder(directory, ROOT / "data" / "embeddings"), offload_mode="sequential",
+        )
+        prompt = "Two anthropomorphic chickens play basketball in a barn gym, smooth natural motion, consistent characters, cinematic lighting."
+        plan = DramaPlan(
+            "native_drama_validation", prompt,
+            "Two consistent anthropomorphic chicken birds in a barn basketball court",
+            [
+                DramaScene("scene_1", prompt, prompt, reference_path=str(ROOT / "workspace" / "media" / "generated_video" / "scene_1.png")),
+                DramaScene("scene_2", prompt, prompt),
+            ],
+        )
+        output = ROOT / "workspace" / "media" / "native_drama_validation.mp4"
+        try:
+            result = DramaProducer(backend, lambda message: print(message, flush=True)).produce(plan, output)
+            self.assertEqual(result["scene_count"], 2)
+            self.assertEqual(result["frame_count"], 18)
+            self.assertTrue(output.is_file())
+            self.assertTrue(result["native_motion"])
+            self.assertTrue(result["scenes"][1]["previous_frame_conditioning"])
+            self.assertIsNotNone(result["scenes"][1]["boundary_continuity"])
+            self.assertTrue(all(scene["temporal_metrics"]["unique_frame_count"] > 1 for scene in result["scenes"]))
+            self.assertEqual(result["width"], 512)
+            self.assertEqual(result["height"], 320)
+            self.assertIn("h264", {stream["codec"] for stream in result["streams"]})
+            self.assertTrue(backend.pipeline.vae.config.timestep_conditioning)
+            self.assertEqual(float(backend.pipeline.scheduler.sigmas[-1]), 0.0)
+            print("REAL_NATIVE_RESULT", result["duration_seconds"], result["frame_count"], result["scenes"], flush=True)
+        finally:
+            backend.unload()
+
+
+class NativeResourceTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("LOCALAI_RUN_NATIVE_RESOURCE_TESTS") == "1", "需要显式验证 GPU 资源交接")
+    def test_native_to_text_model_handoff(self) -> None:
+        from models.local_server import LlamaServerSettings, LocalLlamaServerModel
+        from multimodal.hub import SpecialistModelHub
+        from multimodal.native_video import NativeVideoBackend
+        from multimodal.streaming_text import StreamingT5Encoder
+        directory = ROOT / "checkpoints" / "LTX-Video"
+        model = LocalLlamaServerModel(LlamaServerSettings(
+            ROOT / "checkpoints" / "llama-b12803" / "llama-server.exe",
+            ROOT / "checkpoints" / "Qwen3.5-9B-GGUF" / "Qwen3.5-9B-Q4_K_M.gguf",
+            context_size=16384, gpu_layers=-1, threads=8,
+            log_file=ROOT / "logs" / "native_handoff_server.log",
+        ))
+        backend = NativeVideoBackend(
+            directory, encoder=StreamingT5Encoder(directory, ROOT / "data" / "embeddings"),
+        )
+        try:
+            model.initialize()
+            model.load()
+            release = backend.unload
+            def measured_release():
+                release()
+                import subprocess
+                import torch
+                print("NATIVE_RELEASE_METRICS", round(torch.cuda.memory_allocated() / 2**20, 1), round(torch.cuda.memory_reserved() / 2**20, 1), subprocess.check_output([
+                    "nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader",
+                ], text=True).strip(), flush=True)
+            backend.unload = measured_release
+            hub = SpecialistModelHub(lambda: model.unload() or True, model.load)
+
+            def generate(native):
+                image = Image.open(ROOT / "workspace" / "media" / "generated_video" / "scene_1.png").convert("RGB")
+                result = native.generate(
+                    "Two anthropomorphic chickens play basketball in a barn gym, smooth natural motion, consistent characters, cinematic lighting.",
+                    reference_image=image, num_frames=9, frame_rate=8, num_inference_steps=8,
+                    progress=lambda index, total: print(f"HANDOFF_DENOISE {index}/{total}", flush=True),
+                )
+                self.assertEqual(result["frames"].shape, (9, 320, 512, 3))
+                return result
+
+            hub.run("native_video", backend.load, generate)
+            self.assertEqual(model.status()["state"], "loaded")
+            self.assertFalse(backend.status()["pipeline_loaded"])
+        finally:
+            backend.unload()
             model.unload()
 
 

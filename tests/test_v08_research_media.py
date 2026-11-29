@@ -40,9 +40,23 @@ class ResearchFakeModel(DominantFakeModel):
         return super().generate(request)
 
 
+class IrrelevantWebHandler(LocalWebHandler):
+    def do_GET(self) -> None:
+        if self.path.startswith("/search"):
+            body = "<html><body><a class='result__a' href='/irrelevant'>Wheel of Names</a></body></html>"
+        else:
+            body = "<html><head><title>Wheel of Names</title></head><body>Definition of savings challenges and a random name wheel.</body></html>"
+        payload = body.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
 class AutoResearchTests(AgentTestCase):
-    def prepare(self) -> tuple[ThreadingHTTPServer, int]:
-        server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
+    def prepare(self, handler=LocalWebHandler) -> tuple[ThreadingHTTPServer, int]:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -87,6 +101,56 @@ class AutoResearchTests(AgentTestCase):
             result = self.agent.run("请介绍本地测试技术")
             self.assertTrue(result.metadata["auto_research"]["needed"])
             self.assertTrue(result.metadata["auto_research"]["sources"])
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_named_local_product_knowledge_avoids_unnecessary_research(self) -> None:
+        server, _ = self.prepare()
+        try:
+            self.agent.knowledge.add("EvoMind V4.0", "EvoMind 使用本地模型完成推理。", "agent,本地")
+            result = self.agent.run("请介绍 EvoMind 的本地推理能力")
+            self.assertEqual(result.status, TaskStatus.SUCCESS, result.output)
+            self.assertFalse(result.metadata["auto_research"]["needed"])
+            self.assertNotIn("Wheel of Names", result.output)
+            self.agent.knowledge.add("本地推理", "本地推理是在用户设备上运行模型。", "本地,模型")
+            local = self.agent.run("请用一句中文说明什么是本地推理")
+            self.assertFalse(local.metadata["auto_research"]["needed"])
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_irrelevant_web_page_is_not_used_as_evidence_or_learning(self) -> None:
+        server, _ = self.prepare(IrrelevantWebHandler)
+        try:
+            result = self.agent.run("请介绍本地测试技术")
+            research = result.metadata["auto_research"]
+            self.assertEqual(research["sources"], [])
+            self.assertEqual(research["candidate_ids"], [])
+            self.assertTrue(research["rejected_sources"])
+            self.assertNotIn("Wheel of Names", result.output)
+            self.assertTrue(any(step.tool_name == "web_fetch" for step in result.steps))
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_generic_english_words_do_not_make_irrelevant_page_relevant(self) -> None:
+        class EnglishResearchFakeModel(ResearchFakeModel):
+            def generate(self, request):
+                if request.metadata.get("purpose") == "auto_research_decision":
+                    return GenerationResponse(json.dumps({
+                        "need_research": True, "query": "local inference definition",
+                        "reason": "缺少资料", "confidence": 0.95,
+                    }), self.architecture)
+                return super().generate(request)
+
+        server, _ = self.prepare(IrrelevantWebHandler)
+        try:
+            self.agent.models.register("english_research", EnglishResearchFakeModel)
+            self.agent.switch_model("english_research")
+            result = self.agent.run("请用一句中文说明什么是本地推理")
+            self.assertEqual(result.metadata["auto_research"]["sources"], [])
+            self.assertNotIn("Wheel of Names", result.output)
         finally:
             server.shutdown()
             server.server_close()

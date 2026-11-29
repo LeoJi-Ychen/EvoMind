@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 from models.base import BaseModel, ModelRequest, ModelResponse
@@ -71,11 +72,15 @@ class RuleBasedModel(BaseModel):
             return self._response("tool:audio_book_generate", {"prompt": text})
         if any(token in lowered for token in ("长篇小说", "写故事", "写剧本", "长篇故事", "写长篇", "write a story", "write a novel")):
             return self._response("tool:narrative_write", {"prompt": text})
-        if any(token in lowered for token in ("生成视频", "制作视频", "text to video")):
+        if re.search(r"(?:分析|理解|识别).{0,20}(?:音乐|歌曲|音频)|(?:analyze|understand).{0,30}(?:music|song|audio)", lowered):
+            return self._response("tool:music_analyze", {"path": self._media_path(text)})
+        if any(token in lowered for token in ("生成视频", "制作视频", "生成一个视频", "生成一段视频", "制作一个视频", "text to video")):
             return self._response("tool:video_generate", {"prompt": text})
-        if any(token in lowered for token in ("生成音频", "合成语音", "朗读", "text to speech")):
+        if re.search(r"(?:生成|创作|制作|谱写).{0,40}(?:音乐|歌曲|配乐|旋律)|(?:generate|compose|create).{0,50}(?:music|song|melody)", lowered):
+            return self._response("tool:music_generate", {"prompt": text})
+        if any(token in lowered for token in ("生成音频", "生成一个音频", "合成语音", "朗读", "text to speech")):
             return self._response("tool:audio_generate", {"text": text})
-        if any(token in lowered for token in ("生成图片", "生成图像", "画一张", "画一幅", "generate image", "text to image")):
+        if any(token in lowered for token in ("生成图片", "生成图像", "生成一个图片", "画一张", "画一幅", "generate image", "text to image")):
             return self._response("tool:image_generate", {"prompt": text})
         if any(token in lowered for token in ("分析视频", "视频理解")):
             return self._response("tool:video_analyze", {"path": self._media_path(text)})
@@ -89,10 +94,18 @@ class RuleBasedModel(BaseModel):
 
     @staticmethod
     def _media_path(text: str) -> str:
+        match = re.search(
+            r"((?:[A-Za-z]:[\\/])?(?:workspace|data)[\\/][^\s，。；]+|[^\s，。；]+\.(?:mp3|wav|flac|ogg|m4a|mp4|png|jpe?g|webp))",
+            text, re.IGNORECASE,
+        )
+        if match:
+            return match.group(1).strip("\"'")
         match = re.search(r"(?:文件|路径|file)\s*[:：]?\s*(\S+)\s*$", text, re.IGNORECASE)
         return match.group(1).strip("\"'") if match else ""
 
     def _creative(self, text: str, lowered: str) -> ModelResponse | None:
+        if re.search(r"(?:写|生成|实现|开发|创建).{0,60}(?:代码|程序|脚本|项目|软件|应用)|(?:write|generate|implement|build|create).{0,60}(?:code|program|script|project|application|app)", lowered):
+            return self._response("tool:code_write", {"prompt": text})
         if any(token in lowered for token in ("歌词", "写歌", "写一首歌", "作词", "lyrics", "write a song")):
             return self._response("creative", {"kind": "lyrics", "instruction": text})
         if any(token in lowered for token in ("写文章", "写一篇", "作文", "散文", "议论文", "说明文", "记叙文", "article", "essay")):
@@ -201,8 +214,14 @@ class RuleBasedModel(BaseModel):
                 re.IGNORECASE,
             )
         if match:
+            path = self._clean_path(match.group("path"))
+            if Path(path).suffix.casefold() in {".docx", ".pdf", ".xlsx", ".xlsm"}:
+                return self._response("tool:document_write", {
+                    "path": path, "content": match.group("content"),
+                    "title": Path(path).stem, "overwrite": bool(match.groupdict().get("overwrite")),
+                })
             return self._response("file_write", {
-                "path": self._clean_path(match.group("path")),
+                "path": path,
                 "content": match.group("content"),
                 "overwrite": bool(match.groupdict().get("overwrite")),
             })
@@ -216,7 +235,10 @@ class RuleBasedModel(BaseModel):
         )
         if match:
             path = next(item for item in match.groups() if item is not None)
-            return self._response("file_read", {"path": self._clean_path(path)})
+            cleaned = self._clean_path(path)
+            if Path(cleaned).suffix.casefold() in {".docx", ".pdf", ".xlsx", ".xlsm", ".xls"}:
+                return self._response("tool:document_read", {"path": cleaned})
+            return self._response("file_read", {"path": cleaned})
         return None
 
     def _file_search(self, text: str, lowered: str) -> ModelResponse | None:

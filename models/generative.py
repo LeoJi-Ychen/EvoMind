@@ -31,6 +31,14 @@ class GenerationResponse:
 
 class BaseGenerativeModel(BaseModel):
     supports_generation = True
+    supports_streaming = False
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._generation_observer: Any = None
+
+    def set_generation_observer(self, observer: Any = None) -> None:
+        self._generation_observer = observer
 
     @abstractmethod
     def generate(self, request: GenerationRequest) -> GenerationResponse:

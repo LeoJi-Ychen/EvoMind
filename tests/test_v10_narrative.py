@@ -6,6 +6,8 @@ import unittest
 import numpy as np
 
 from multimodal.narrative import NarrativePlanner, NarrativeWriter
+from perception.semantic import SemanticAnalysis
+from decision.semantic_policy import SemanticPolicy
 from multimodal.narrative_audio import NarrativeAudioProducer
 from multimodal.studio import MediaStudio
 from multimodal.hub import SpecialistModelHub
@@ -102,6 +104,22 @@ class NarrativeTests(AgentTestCase):
         text = writer._with_canonical_context(plan, "只有控制室内部，没有城市名", review)
         self.assertIn("曙光城", text)
         self.assertTrue(review["canonical_context_added"])
+
+    def test_structured_narrative_is_routed_to_narrative_tool(self) -> None:
+        analysis = SemanticAnalysis(
+            "写剧本 林岚修复能源核心", primary_intent="creative",
+            confidence=0.96, creative_kind="narrative",
+        )
+        response = SemanticPolicy({}).route(analysis, ["narrative_write"])
+        self.assertEqual(response.intent, "tool:narrative_write")
+        self.assertEqual(response.parameters["scenes"], 4)
+
+    def test_instruction_entity_extraction_does_not_include_location_in_name(self) -> None:
+        planner = NarrativePlanner(self.make_model())
+        plan = planner.plan("工程师林岚在曙光城修复能源核心，第二天城市停电", 2, "zh")
+        names = {item["name"] for item in plan.characters}
+        self.assertIn("林岚", names)
+        self.assertNotIn("林岚在曙", names)
 
     def test_plan_rejects_undefined_character(self) -> None:
         planner = NarrativePlanner(self.make_model())

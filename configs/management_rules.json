@@ -1,15 +1,21 @@
 {
   "version": 1,
-  "agent_name": "奇点",
+  "agent_name": "EvoMind",
   "enabled": true,
   "context_recent_events": 8,
-  "context_max_chars": 5000,
+  "context_max_chars": 3000,
+  "context_recent_event_chars": 360,
+  "context_evidence_chars": 350,
   "confidence_threshold": 0.6,
   "side_effect_confidence_threshold": 0.82,
   "side_effect_tools": ["file_write", "memory", "knowledge", "web_learn"],
   "network_requires_explicit_user_request": true,
   "planning_policy": [
     "普通对话使用 cognitive，歌词和文章使用 creative，需要可验证结果的操作使用 execute。",
+    "完整代码项目使用 code_write，按文件契约生成并校验，不以完成说明代替实际代码。",
+    "音乐或歌曲理解使用 music_analyze；生成配乐使用 music_generate；演唱歌词使用 song_generate；朗读文本使用 audio_generate，四者不能混淆。",
+    "图像和视频的画风按单次请求选择，style 或明确画风描述优先于 media_style；省略路径或时长使用安全默认值，不把 null 当作生成失败。",
+    "DOCX、PDF、Excel 文档读取使用 document_read，创建使用 document_write；不得把普通文本文件冒充为 Office 文件。",
     "计算必须使用 calculator，记忆写入必须使用 memory，不能由模型直接声称已完成。",
     "多步骤按依赖顺序执行，后续步骤可用 {{previous}} 引用前一步真实输出。",
     "depends_on 只能引用前面的步骤，所有工具必须在可用工具列表内。",
@@ -34,6 +40,12 @@
       "user": "写一首关于星空的歌词",
       "output": {"mode": "creative", "confidence": 0.98, "reason": "明确歌词创作", "creative_kind": "lyrics", "steps": []}
     }
+  ],
+  "narrative_policy": [
+    "写剧本、长篇小说、长篇故事或长篇叙事时，creative_kind 应为 narrative，并选择 narrative_write。",
+    "生成有声书时选择 audio_book_generate，共享同一剧本圣经，而不是普通朗读。",
+    "歌词、散文、说明文和普通短文仍使用 creative。",
+    "完整代码、软件项目或可运行脚本使用 code_write，creative_kind 可为 code，不使用 file_write 伪装完成。"
   ],
   "examples": [
     {

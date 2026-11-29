@@ -90,6 +90,7 @@ class LocalGGUFModel(BaseGenerativeModel):
                 top_p=request.top_p,
                 seed=request.seed,
                 stop=request.stop or None,
+                response_format=request.metadata.get("response_format"),
             )
         choice = response["choices"][0]
         text = choice.get("message", {}).get("content") or choice.get("text") or ""
@@ -112,7 +113,7 @@ class LocalGGUFModel(BaseGenerativeModel):
         generated = self.generate(GenerationRequest(
             prompt=prompt,
             system_prompt=(
-                "你是奇点的本地任务路由器。你只能声明工具调用，不能声称工具已经执行。"
+                "你是EvoMind的本地任务路由器。你只能声明工具调用，不能声称工具已经执行。"
                 "输出 schema：{\"intent\":\"dialogue|unknown|tool:name\","
                 "\"response\":\"对话文本\",\"tool_arguments\":{},\"confidence\":0.0}。"
             ),

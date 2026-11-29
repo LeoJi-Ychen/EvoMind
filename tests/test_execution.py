@@ -58,6 +58,18 @@ class ExecutionTests(AgentTestCase):
         self.assertEqual(tool.calls, 2)
         self.assertEqual(len(result.steps[0].attempts), 2)
 
+    def test_unclassified_execution_error_does_not_restart_expensive_work(self) -> None:
+        registry = ToolRegistry()
+        tool = FlakyTool()
+        tool.execute = lambda arguments, context: ToolResult.fail("直接异常", "EXECUTION_ERROR")
+        registry.register(tool)
+        result = TaskExecutor(registry, max_steps=8, max_retries=5, timeout_seconds=0).execute(
+            tool_plan("flaky"), ToolContext(), "failure", "failure",
+        )
+        self.assertEqual(result.status, TaskStatus.FAILED)
+        self.assertEqual(len(result.steps[0].attempts), 1)
+        self.assertIn("直接异常", result.error)
+
     def test_max_steps_stops_retries(self) -> None:
         registry = ToolRegistry()
         tool = AlwaysFailTool()

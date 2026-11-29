@@ -1,9 +1,18 @@
-# 奇点多模态专业模型与媒体编码依赖
+# EvoMind 多模态专业模型、Office 文档与本地媒体编码依赖
 numpy==1.26.4
-diffusers==0.32.2
+diffusers==0.35.2
+sentencepiece==0.2.0
 faster-whisper==1.1.1
 av==14.2.0
 soundfile==0.13.1
 sherpa-onnx==2.0.3
 imageio-ffmpeg==0.5.1
 Pillow>=10.0
+python-docx==1.2.0
+openpyxl==3.1.5
+pypdf==6.9.2
+reportlab==4.4.9
+pypdfium2==4.30.0
+xlrd==2.0.1
+librosa==0.11.0
+accelerate==1.16.0

@@ -55,7 +55,7 @@ class CreativeWritingTests(AgentTestCase):
     def test_embedded_cognitive_core_status(self) -> None:
         self.activate()
         status = self.agent.status()["cognitive_core"]
-        self.assertEqual(status["name"], "奇点认知核心")
+        self.assertEqual(status["name"], "EvoMind 认知核心")
         self.assertEqual(status["integration"], "embedded_local_cognitive_core")
         self.assertTrue(status["creative_writing"]["lyrics"])
         self.assertTrue(status["creative_writing"]["articles"])

@@ -8,6 +8,8 @@ class ResultEvaluator:
         if not records:
             return TaskStatus.FAILED, "没有可执行的任务步骤"
         for record in records:
+            if record.status == TaskStatus.SKIPPED:
+                continue
             if record.status != TaskStatus.SUCCESS:
                 return record.status, record.error or f"步骤 {record.step_id} 执行失败"
         return TaskStatus.SUCCESS, None

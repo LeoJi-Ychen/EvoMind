@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 
 import numpy as np
@@ -46,13 +47,30 @@ class TemporalContinuityController:
         return ContinuityScore(ssim, mad, correlation)
 
     @staticmethod
+    def measure_motion(frames: np.ndarray) -> dict[str, int | float | bool]:
+        if frames.ndim != 4 or frames.shape[-1] != 3 or frames.dtype != np.uint8 or not len(frames):
+            raise ValueError("运动分析要求非空的 N×H×W×3 uint8 帧数组")
+        differences = [
+            float(np.abs(frames[index].astype(np.int16) - frames[index - 1].astype(np.int16)).mean())
+            for index in range(1, len(frames))
+        ]
+        unique = len({hashlib.sha256(np.ascontiguousarray(frame).tobytes()).digest() for frame in frames})
+        mean_difference = float(np.mean(differences)) if differences else 0.0
+        return {
+            "frame_count": len(frames), "unique_frame_count": unique,
+            "mean_absolute_frame_difference": round(mean_difference, 6),
+            "motion_detected": unique > 1 and mean_difference > 0.05,
+            "scope": "pixel_changes_not_semantic_motion_or_identity_proof",
+        }
+
+    @staticmethod
     def transition_frames(
         previous: Image.Image, current: Image.Image, count: int = 6
     ) -> list[Image.Image]:
         if count <= 0:
             return []
-        first = previous.convert("RGB").resize((640, 480))
-        second = current.convert("RGB").resize((640, 480))
+        first = previous.convert("RGB")
+        second = current.convert("RGB").resize(first.size)
         frames = []
         for index in range(1, count + 1):
             alpha = index / (count + 1)

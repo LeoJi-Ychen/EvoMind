@@ -8,6 +8,8 @@ from typing import Any
 class TaskStatus(str, Enum):
     PENDING = "pending"
     RUNNING = "running"
+    SUSPENDED = "suspended"
+    SKIPPED = "skipped"
     SUCCESS = "success"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -44,6 +46,7 @@ class StepRecord:
     started_at: str | None = None
     finished_at: str | None = None
     error: str | None = None
+    duration_seconds: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -55,6 +58,7 @@ class StepRecord:
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "error": self.error,
+            "duration_seconds": self.duration_seconds,
         }
 
 
@@ -68,6 +72,7 @@ class TaskResult:
     started_at: str | None = None
     finished_at: str | None = None
     error: str | None = None
+    duration_seconds: float | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -80,5 +85,6 @@ class TaskResult:
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "error": self.error,
+            "duration_seconds": self.duration_seconds,
             "metadata": self.metadata,
         }

@@ -56,6 +56,7 @@ class ModelDominantPipelineTests(AgentTestCase):
             semantic_preprocessing_enabled=True,
             model_planning_enabled=True,
             model_evaluation_enabled=True,
+            model_evaluation_mode="always",
             model_memory_summary_enabled=True,
         )
         return self.agent.model

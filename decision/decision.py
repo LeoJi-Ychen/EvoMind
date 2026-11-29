@@ -36,6 +36,12 @@ class DecisionMaker:
         "audio_transcribe": ("audio_transcribe", "path"),
         "long_text_summary": ("long_text_summary", None),
         "image_generate": ("image_generate", "prompt"),
+        "code_write": ("code_write", "prompt"),
+        "document_read": ("document_read", "path"),
+        "document_write": ("document_write", None),
+        "music_analyze": ("music_analyze", "path"),
+        "music_generate": ("music_generate", "prompt"),
+        "song_generate": ("song_generate", "prompt"),
         "audio_generate": ("audio_generate", "text"),
         "video_generate": ("video_generate", "prompt"),
         "narrative_write": ("narrative_write", "prompt"),
@@ -52,7 +58,7 @@ class DecisionMaker:
             )
         if prediction.intent == "creative":
             return Decision(
-                kind="response", response="歌词和文章创作需要已加载的奇点本地生成核心，当前规则模型不伪造作品。",
+                kind="response", response="歌词和文章创作需要已加载的EvoMind本地生成核心，当前规则模型不伪造作品。",
                 supported=False,
             )
         if prediction.intent == "unknown":
@@ -99,7 +105,10 @@ class DecisionMaker:
             "- 系统信息 / 任务历史\n"
             "- 联网检索 关键词 / 联网查阅 https://... / 联网学习 https://...（缺资料时可自动研究）\n"
             "- 分析图片 文件 a.png / 转写音频 文件 a.mp3 / 分析视频 文件 a.mp4\n"
+            "- 分析音乐 文件 a.mp3 / 生成音乐 风格（区分声学/CLAP 候选、神经生成与程序化配乐）\n"
+            "- 读取文档 report.docx / 创建 Word、PDF、Excel 文档（真实生成并回读）\n"
             "- 生成图片 描述 / 生成音频 文本 / 生成视频 描述（输出 PNG/MP3/MP4）\n"
+            "- 编写 Python 项目 需求（分文件契约、有限定稿、语法与接口校验；不自动执行不可信代码）\n"
             "- 写剧本/长篇小说 主题 / 生成有声书 主题（分场圣经与章节）\n"
             "- 普通对话会并行分析并记录；候选学习使用 /learn、/candidates、/accept、/reflect\n"
             "复合任务可用“然后”“接着”或分号分隔；后续步骤可用 {{previous}} 引用前一步结果。\n"
@@ -108,5 +117,7 @@ class DecisionMaker:
             "学习反思：/learn 陈述 /candidates /accept ID /reject ID 原因 /reflect\n"
             "对话与模块：/conversation /compress /thoughts /derive 名称 模块1,模块2\n"
             "本地模型与演化：/model /model use local_gguf /brains /evolve 需求 /evolution\n"
-            "候选权重训练：/optimize 样本.jsonl [步数]；/training /train_now /rollback_training"
+            "候选权重训练：/optimize 样本.jsonl [步数]；/training /train_now /rollback_training\n"
+            "成果：/artifacts /verify_artifact 成果ID [版本]\n"
+            "可选外部顾问：/adviser use_main /external 目标（默认无外部适配器；结果未验证）"
         )
